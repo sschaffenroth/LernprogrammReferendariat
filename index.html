@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Lernprogramm</title>
+<style>
+body{margin:0;font:16px/1.5 system-ui,Segoe UI,Roboto,sans-serif;background:#f4f6fa;color:#1c2433;display:flex;min-height:100vh;align-items:center;justify-content:center}
+.box{background:#fff;border:1px solid #dde3ee;border-radius:12px;padding:24px;max-width:360px;width:calc(100% - 32px);box-sizing:border-box}
+h1{font-size:20px;margin:0 0 12px}input[type=password]{width:100%;box-sizing:border-box;padding:10px;font:inherit;border:1px solid #c5cedd;border-radius:8px}
+button{margin-top:12px;width:100%;padding:10px;font:inherit;border:0;border-radius:8px;background:#2e5496;color:#fff;cursor:pointer}
+label{display:block;margin-top:10px;font-size:14px;color:#556}#msg{margin-top:10px;font-size:14px;color:#556;min-height:20px}
+</style></head><body>
+<form class="box" id="f"><h1>🎓 Lernprogramm</h1>
+<input type="password" id="pw" placeholder="Passwort" autocomplete="current-password" autofocus>
+<label><input type="checkbox" id="rm" checked> Auf diesem Gerät merken</label>
+<button type="submit">Öffnen</button><div id="msg"></div></form>
+<script>
+(function(){
+const msg=t=>{document.getElementById('msg').textContent=t};
+const b64=u=>btoa(String.fromCharCode.apply(null,new Uint8Array(u)));
+const unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let blob=null;
+async function data(){if(!blob){const r=await fetch('data.bin');if(!r.ok)throw new Error('data.bin nicht gefunden');blob=new Uint8Array(await r.arrayBuffer())}return blob}
+async function keyFromPw(pw,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);
+ return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt:salt,iterations:600000,hash:'SHA-256'},k,256))}
+async function open(raw){const d=await data();const iv=d.slice(20,32),ct=d.slice(32);
+ const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+ const gz=await crypto.subtle.decrypt({name:'AES-GCM',iv:iv},key,ct);
+ const txt=await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+ document.open();document.write(txt);document.close()}
+async function go(pw,remember){msg('Entschlüssele …');try{const d=await data();const raw=await keyFromPw(pw,d.slice(4,20));
+  try{await open(raw)}catch(e){msg('Falsches Passwort.');return}
+  if(remember)try{localStorage.setItem('itsem_key',b64(raw))}catch(e){}}catch(e){msg('Fehler: '+e.message)}}
+document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();go(document.getElementById('pw').value,document.getElementById('rm').checked)});
+if(!window.crypto||!crypto.subtle||!window.DecompressionStream){msg('Dieser Browser ist zu alt oder die Seite läuft nicht über https.');return}
+let saved=null;try{saved=localStorage.getItem('itsem_key')}catch(e){}
+if(saved){msg('Öffne …');open(unb(saved)).catch(()=>{try{localStorage.removeItem('itsem_key')}catch(e){}msg('Bitte Passwort eingeben.')})}
+})();
+</script></body></html>
